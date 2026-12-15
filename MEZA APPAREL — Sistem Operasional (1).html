@@ -1,5 +1,4 @@
 <!doctype html><html lang="id"><head><meta charset="utf-8"><title>MEZA APPAREL — Sistem Operasional</title>
-<meta name="claude:search" content="Sistem operasional internal perusahaan apparel dengan login anggota dan hak akses per jabatan. Mengelola order, kalkulasi HPP, mitra produksi, pelanggan, program kerja harian dan mingguan, invoice, pusat SOP, pemasukan, pengeluaran dan laporan laba rugi. Tampilan dashboard bernuansa merah dengan sidebar, kartu statistik dan grafik. Mirip ERP atau back-office sederhana.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--bg:#fbf4f4;--cd:#fff;--tx:#1a0d0d;--mu:#7a5f5f;--ln:#efdcdc;--ac:#c8102e;--at:#fff;--g:#f0a3ae;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -33,6 +32,51 @@ h2{font-size:22px}.tw{overflow:auto;max-height:68vh}th{position:sticky;top:0;bac
 @media(min-width:1100px){nav{width:240px}main{padding:28px 40px}.g{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}.tw{max-height:74vh}#fm{max-width:940px;grid-template-columns:repeat(3,1fr)}.ag{grid-template-columns:repeat(3,1fr)}.inv{margin:0 auto}}
 html[data-view="hp"] body{max-width:480px;margin:0 auto}html[data-view="hp"] nav{left:max(0px,calc(50vw - 240px))}html[data-view="hp"] #md{padding:env(safe-area-inset-top,0px) max(0px,calc(50vw - 240px)) env(safe-area-inset-bottom,0px)}@media print{#vs{display:none}}
 </style></head><body><nav id="nv"></nav><main id="mn"><p>Memuat sistem…</p></main><div id="md"><div id="fm"></div></div>
+<script>
+/* ===== Adaptor data Google Apps Script (menggantikan database Claude) ===== */
+(function(){
+if(typeof google==='undefined'||!google.script||!google.script.run)return;
+var run=function(fn){var a=[].slice.call(arguments,1);return new Promise(function(res,rej){google.script.run.withSuccessHandler(res).withFailureHandler(function(e){rej(new Error((e&&e.message)||String(e)))})[fn].apply(null,a)})};
+var store={},last={},subs={},who=null,ver=null,busy=false,started=false,inflight=0,tm=null;
+function docsOf(c){return Object.keys(store[c]||{}).map(function(id){return{id:id,data:function(){return JSON.parse(JSON.stringify(store[c][id]))}}})}
+function emit(c){var j=JSON.stringify(store[c]||{});if(last[c]===j)return;last[c]=j;(subs[c]||[]).slice().forEach(function(s){try{s.ok({docs:docsOf(c)})}catch(e){console.error(e)}})}
+function pull(force){
+ if(busy||inflight>0)return Promise.resolve();
+ var names=Object.keys(subs);if(!names.length)return Promise.resolve();
+ busy=true;
+ return run('api_version').then(function(v){
+  if(!force&&v===ver&&names.every(function(n){return n in store}))return;
+  return run('api_load',names).then(function(all){
+   ver=v;
+   names.forEach(function(n){var m={};(all[n]||[]).forEach(function(r){try{m[r[0]]=JSON.parse(r[1])}catch(_){}});store[n]=m;emit(n)});
+  });
+ }).catch(function(e){
+  console.error(e);window.__gsErr=e.message;
+  Object.keys(subs).forEach(function(n){if(!(n in store))subs[n].forEach(function(s){if(s.err)s.err(e)})});
+ }).then(function(){busy=false});
+}
+function startPolling(){if(started)return;started=true;setInterval(function(){pull()},8000);document.addEventListener('visibilitychange',function(){if(!document.hidden)pull()})}
+function put(c,id,d){store[c]=store[c]||{};if(d===null)delete store[c][id];else store[c][id]=d;emit(c)}
+function write(fn,c,id,d){
+ inflight++;put(c,id,d);
+ var args=d===null?[fn,c,id]:[fn,c,id,JSON.stringify(d)];
+ return run.apply(null,args).then(function(){inflight--;ver=null},function(e){inflight--;ver=null;window.__gsErr=e.message;pull(true);throw e});
+}
+function coll(c){return{
+ onSnapshot:function(ok,err){(subs[c]=subs[c]||[]).push({ok:ok,err:err});startPolling();clearTimeout(tm);tm=setTimeout(function(){pull(true)},0);return function(){subs[c]=(subs[c]||[]).filter(function(s){return s.ok!==ok})}},
+ doc:function(id){return{
+  set:function(d,o){var base=o&&o.merge?Object.assign({},(store[c]||{})[id],d):d;return write('api_set',c,id,JSON.parse(JSON.stringify(base)))},
+  delete:function(){return write('api_delete',c,id,null)}
+ }}
+}}
+window.claude={use:function(n){
+ if(n==='user')return Promise.resolve().then(function(){return who||run('api_whoami')}).then(function(w){who=w;return{id:function(){return Promise.resolve(w.email)},isOwner:function(){return Promise.resolve(!!w.owner)}}},function(e){window.__gsErr=e.message;return null});
+ if(n==='db')return Promise.resolve({collection:coll});
+ if(n==='downloads')return Promise.resolve({save:function(o){var u=URL.createObjectURL(o.data),a=document.createElement('a');a.href=u;a.download=o.filename;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000);return Promise.resolve()}});
+ return Promise.resolve(null);
+}};
+})();
+</script>
 <script>
 const OPT={status:['Order masuk','Menunggu pembayaran','Proses desain','Menunggu bahan','Produksi vendor','Proses printing','Proses press','Proses jahit','Quality Control','Proses packing','Siap dikirim','Dikirim','Selesai','Dibatalkan'],jp:['Langsung Jadi','Print Press'],mk:['Pabrik kain','Pabrik jersey (langsung jadi)','Supplier bahan','Mitra printing','Mitra jahit','Mitra packing','Transportasi & ekspedisi'],kain:['Dry Fit','Dry Fit Eyelet','Dry Fit Milano','Benzema','Serena','Hyget','Paragon'],kerah:['O-Neck','V-Neck','Polo','Kerah Shanghai','Kerah variasi'],produk:['Jersey sepak bola','Jersey futsal','Jersey basket','Jersey voli','Jersey running','Jersey sepeda','Jersey komunitas','Produk custom'],role:['Owner','Manager','Admin','Staff'],sopk:['Manajemen Perusahaan','Penerimaan Order','Administrasi Order','Perhitungan HPP','Pengadaan Bahan','Kerja Sama Mitra','Produksi','Quality Control','Packing','Pengiriman','Keuangan','Marketing dan Branding','Program Kerja','Pelayanan Pelanggan'],kk:['Pembelian bahan','Pembayaran mitra','Transportasi','Gaji karyawan','Marketing','Operasional kantor','Konsumsi','Pengiriman','Lainnya'],kh:['Media Sosial','Marketing','Operasional'],km:['Manajemen','Branding','Marketing','Pengembangan'],aktif:['Aktif','Tidak aktif'],bayar:['Transfer','Tunai','QRIS'],ms:['kain','kerah','produk'],jm:['DP','Pelunasan','Lainnya'],sat:['kg','meter','yard','pcs','lusin'],pr:['Normal','Express'],lengan:['Pendek','Panjang'],ht:['Kerah','Ukuran'],paket:['One set','Atasan saja'],hj:['Kain (per kg)','Jersey jadi (per pcs)','Jahit (per pcs)'],pt:['Klub','Sekolah','Universitas'],ps:['Belum dihubungi','Sudah dihubungi','Penawaran dikirim','Negosiasi','Deal','Tidak berminat'],olr:['Sepak bola','Futsal','Basket','Voli','Running','Sepeda','Lainnya']};
 const HC=[['c1','Biaya kain manual (kosongkan jika isi kebutuhan kg)'],['c2','Press'],['c3','Printing'],['c4','Biaya jahit manual (kosongkan jika pilih mitra jahit)'],['c5','Packing'],['c6','Transportasi'],['c7','Pengiriman'],['c8','Operasional produksi'],['c9','Tenaga kerja'],['c11','Biaya desain'],['c10','Biaya tambahan']];
@@ -146,9 +190,9 @@ const opts=k=>k==='kerahx'?['',...opts('kerah')]:[...new Set([...(OPT[k]||[]),..
 const msg=h=>{$('#nv').innerHTML='';$('#mn').innerHTML='<div class="c" style="max-width:520px;margin:10vh auto">'+LOGO(64,'var(--ac)')+'<h2 style="margin-top:10px">MEZA APPAREL</h2>'+h+'</div>'};
 function resetIdle(){clearTimeout(idle);idle=setTimeout(()=>{log('Logout otomatis');role=null;ok=false;ss();auth();const e=$('#pe');if(e)e.textContent='Sesi berakhir setelah 30 menit tanpa aktivitas.'},18e5)}
 ['click','keydown'].forEach(e=>addEventListener(e,()=>role&&resetIdle()));
-(async()=>{if(!window.claude)return msg('<p>Buka sistem ini melalui claude.ai.</p>');const t=setTimeout(()=>msg('<p>Belum dapat terhubung ke database. Pastikan Anda sudah login.</p>'),15e3);
+(async()=>{if(!window.claude)return msg('<p>Buka sistem ini melalui tautan web app Google Apps Script.</p>');const t=setTimeout(()=>msg('<p>Belum dapat terhubung ke Google Sheets. Muat ulang halaman dan pastikan Anda sudah login.</p>'),15e3);
 [U,db]=await Promise.all([claude.use('user'),claude.use('db')]);clearTimeout(t);DL=await claude.use('downloads');
-if(!U||!db)return msg('<p>Akses khusus anggota Meza Apparel. Silakan login dengan akun organisasi.</p>');
+if(!U||!db)return msg('<p>'+esc(window.__gsErr||'Akses khusus anggota Meza Apparel. Silakan login dengan akun Google Anda.')+'</p>');
 me=await U.id();own=await U.isOwner();try{ok=sessionStorage.getItem('mz')===me}catch(_){}
 db.collection('data/users/'+me).onSnapshot(s=>{const d=s.docs.find(x=>x.id==='auth');P=d?d.data():{};auth()},()=>{P={};auth()});
 [...Object.keys(S),'log','invoice'].forEach(k=>db.collection(k).onSnapshot(s=>{D[k]=s.docs.map(x=>({...x.data(),id:x.id}));auth()},()=>{}));})();
